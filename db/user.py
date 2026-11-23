@@ -46,6 +46,28 @@ class User(Base):
     scope: Mapped[str | None] = mapped_column(
         String(2000), nullable=True
     )
+
+    # GitHub OAuth
+    github_access_token: Mapped[str | None] = mapped_column(
+    String(4096), nullable=True
+    )   
+
+    github_scope: Mapped[str | None] = mapped_column(
+    String(2000), nullable=True
+    )
+
+# Notion OAuth
+    notion_access_token: Mapped[str | None] = mapped_column(
+        String(4096), nullable=True
+    )
+
+    notion_workspace_id: Mapped[str | None] = mapped_column(
+    String(255), nullable=True
+    )
+
+    notion_workspace_name: Mapped[str | None] = mapped_column(
+    String(255), nullable=True
+    )
     
 
 

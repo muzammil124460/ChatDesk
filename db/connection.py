@@ -2,6 +2,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker,DeclarativeBase
 from dotenv import load_dotenv
 import os
+from contextlib import contextmanager
 load_dotenv()
 
 
@@ -28,5 +29,17 @@ def get_db():
         yield db 
     finally:
         db.close()
+
+@contextmanager
+def get_db_context():
+
+    db = LocalSession()
+
+    try:
+
+        yield db 
+    finally:
+        db.close()
+
 
 

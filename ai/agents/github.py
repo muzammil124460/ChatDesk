@@ -60,10 +60,7 @@ Return accurate, clear and concise responses based on the tool results.
 
         print("github agent:",str(e))
 
-        raise HTTPException(
-            status_code=500,
-            detail=f"Notion agent error {str(e)}"
-        )
+        raise e
 
 
 

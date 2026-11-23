@@ -122,9 +122,7 @@ async def notion_agent(token,query):
 
     except Exception as e :
         print("Notion agent error",e)
-        raise HTTPException(
-            status_code=500,
-            detail="notion agent error"
-        )
+
+        raise e
 
 

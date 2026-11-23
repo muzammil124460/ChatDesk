@@ -79,7 +79,4 @@ retrieve the relevant article and explain it properly.
     except Exception as e:
         print("Wikipedia agent error:", repr(e))
 
-        raise HTTPException(
-            status_code=500,
-            detail=f"Wikipedia agent error: {str(e)}"
-        )
+        raise e

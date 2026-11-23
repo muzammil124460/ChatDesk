@@ -1,14 +1,70 @@
-
-
-
-
-
-    
+import re
 import base64
 from email.mime.text import MIMEText
+from html.parser import HTMLParser
 
 from googleapiclient.discovery import build
 from langchain_core.tools import tool
+from ai.interrupts.inter import interrupts
+from types import SimpleNamespace
+
+
+# =====================================
+# Token control settings
+# =====================================
+
+MAX_BODY_CHARS = 3000          # single email body sent to the LLM
+MAX_THREAD_BODY_CHARS = 1500   # per message inside a thread
+MAX_THREAD_MESSAGES = 10       # messages returned from a thread
+MAX_LIST = 10                  # emails returned by list/search
+
+
+class _TextExtractor(HTMLParser):
+    """Converts HTML to plain text using only the standard library."""
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "head"):
+            self.skip += 1
+        elif tag in ("br", "p", "div", "tr", "li"):
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "head") and self.skip:
+            self.skip -= 1
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(data)
+
+
+def html_to_text(html):
+    try:
+        parser = _TextExtractor()
+        parser.feed(html)
+        return "".join(parser.parts)
+    except Exception:
+        return re.sub(r"<[^>]+>", " ", html)
+
+
+def clean_text(text, limit):
+    # Long tracking links waste a lot of tokens
+    text = re.sub(r"https?://\S{60,}", "[link]", text)
+    text = re.sub(r"[ \t\r\f\v]+", " ", text)
+    text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
+
+    if len(text) > limit:
+        return (
+            text[:limit]
+            + f"\n[BODY TRUNCATED, total {len(text)} chars. "
+            "Do not call this tool again; answer from the text above.]"
+        )
+
+    return text
 
 
 def create_gmail_tools(credentials):
@@ -60,33 +116,31 @@ def create_gmail_tools(credentials):
         return parts
 
 
-    def extract_body(payload):
+    def extract_body(payload, limit=MAX_BODY_CHARS):
         parts = get_parts(payload)
 
         # Prefer plain text
         for part in parts:
-            mime_type = part.get("mimeType", "")
-
-            if mime_type == "text/plain":
+            if part.get("mimeType", "") == "text/plain":
                 data = part.get("body", {}).get("data")
 
                 if data:
-                    return decode_data(data)
+                    return clean_text(decode_data(data), limit)
 
-        # Fallback to HTML
+        # Fallback to HTML, converted to plain text
         for part in parts:
-            mime_type = part.get("mimeType", "")
-
-            if mime_type == "text/html":
+            if part.get("mimeType", "") == "text/html":
                 data = part.get("body", {}).get("data")
 
                 if data:
-                    return decode_data(data)
+                    return clean_text(
+                        html_to_text(decode_data(data)), limit
+                    )
 
         return ""
 
 
-    def extract_email_details(message):
+    def extract_email_details(message, limit=MAX_BODY_CHARS):
 
         payload = message.get("payload", {})
         headers = payload.get("headers", [])
@@ -98,9 +152,36 @@ def create_gmail_tools(credentials):
             "to": get_header(headers, "To"),
             "subject": get_header(headers, "Subject"),
             "date": get_header(headers, "Date"),
-            "snippet": message.get("snippet", ""),
-            "body": extract_body(payload)
+            "snippet": message.get("snippet", "")[:200],
+            "body": extract_body(payload, limit)
         }
+
+
+    def summarize_messages(refs):
+        """Turn bare message ids into small summaries (no body)."""
+
+        summaries = []
+
+        for ref in refs:
+            message = service.users().messages().get(
+                userId="me",
+                id=ref["id"],
+                format="metadata",
+                metadataHeaders=["From", "Subject", "Date"]
+            ).execute()
+
+            headers = message.get("payload", {}).get("headers", [])
+
+            summaries.append({
+                "id": message.get("id"),
+                "thread_id": message.get("threadId"),
+                "sender": get_header(headers, "From"),
+                "subject": get_header(headers, "Subject"),
+                "date": get_header(headers, "Date"),
+                "snippet": message.get("snippet", "")[:150]
+            })
+
+        return summaries
 
 
     def create_raw_message(to, subject, body, cc="", bcc=""):
@@ -134,16 +215,17 @@ def create_gmail_tools(credentials):
         """
         Search Gmail using queries like:
         from:google, is:unread, subject:meeting.
+        Returns sender, subject, date and snippet for each email.
         """
 
         result = service.users().messages().list(
             userId="me",
             q=query,
-            maxResults=10
+            maxResults=MAX_LIST
         ).execute()
 
         return {
-            "emails": result.get("messages", []),
+            "emails": summarize_messages(result.get("messages", [])),
             "next_page_token": result.get("nextPageToken")
         }
 
@@ -151,12 +233,13 @@ def create_gmail_tools(credentials):
     # 2. List recent emails
 
     @tool
-    def list_emails(max_results: int = 10):
+    def list_emails(max_results: int = 5):
         """
-        Get recent emails from the inbox.
+        Get recent inbox emails (newest first).
+        Returns sender, subject, date and snippet for each email.
         """
 
-        max_results = max(1, min(max_results, 100))
+        max_results = max(1, min(max_results, MAX_LIST))
 
         result = service.users().messages().list(
             userId="me",
@@ -164,7 +247,7 @@ def create_gmail_tools(credentials):
             maxResults=max_results
         ).execute()
 
-        return result.get("messages", [])
+        return summarize_messages(result.get("messages", []))
 
 
     # 3. Read email
@@ -173,6 +256,7 @@ def create_gmail_tools(credentials):
     def read_email(email_id: str):
         """
         Read an email using its Gmail message ID.
+        Long bodies are shortened.
         """
 
         message = service.users().messages().get(
@@ -189,7 +273,7 @@ def create_gmail_tools(credentials):
     @tool
     def get_email_thread(thread_id: str):
         """
-        Get all messages from an email conversation.
+        Get messages from an email conversation (latest 10, shortened).
         """
 
         thread = service.users().threads().get(
@@ -198,23 +282,22 @@ def create_gmail_tools(credentials):
             format="full"
         ).execute()
 
-        messages = []
-
-        for message in thread.get("messages", []):
-            messages.append(
-                extract_email_details(message)
-            )
+        all_messages = thread.get("messages", [])
+        messages = [
+            extract_email_details(m, MAX_THREAD_BODY_CHARS)
+            for m in all_messages[-MAX_THREAD_MESSAGES:]
+        ]
 
         return messages
 
 
-    # 5. Get email attachments
+    # 5. Get email attachments (metadata only)
 
     @tool
     def get_attachments(email_id: str):
         """
-        Get attachment names, types and Base64 content.
-        Attachments larger than 5 MB are skipped.
+        List attachment names, types and sizes of an email.
+        File content is not returned.
         """
 
         message = service.users().messages().get(
@@ -234,42 +317,15 @@ def create_gmail_tools(credentials):
                 continue
 
             body = part.get("body", {})
-            size = body.get("size", 0)
-            attachment_id = body.get("attachmentId")
 
-            if not attachment_id:
+            if not body.get("attachmentId"):
                 continue
-
-            if size > 5 * 1024 * 1024:
-                attachments.append({
-                    "filename": filename,
-                    "status": "skipped",
-                    "reason": "Attachment is larger than 5 MB"
-                })
-                continue
-
-            attachment = service.users().messages().attachments().get(
-                userId="me",
-                messageId=email_id,
-                id=attachment_id
-            ).execute()
-
-            content = decode_data(
-                attachment.get("data", "")
-            )
-
-            # Return Base64 so the application can save the file.
-            original_data = base64.urlsafe_b64decode(
-                attachment["data"] + "=" * (-len(attachment["data"]) % 4)
-            )
 
             attachments.append({
                 "filename": filename,
                 "mime_type": part.get("mimeType"),
-                "size": size,
-                "content_base64": base64.b64encode(
-                    original_data
-                ).decode("utf-8")
+                "size": body.get("size", 0),
+                "attachment_id": body.get("attachmentId")
             })
 
         return attachments
@@ -343,13 +399,44 @@ def create_gmail_tools(credentials):
         """
         Move an email to Gmail trash.
         """
+        print("TRASH TOOL CALLED")
 
-        result = service.users().messages().trash(
-            userId="me",
-            id=email_id
-        ).execute()
+        res = interrupts(
+            "trash_email",
+            None,
+            "do you wanna trash this email really "
+        )
 
-        return {"status": "moved_to_trash", "id": result.get("id")}
+
+
+        if res["status"] == "approved":
+
+            result = service.users().messages().trash(
+                userId="me",
+                id=email_id
+            ).execute()
+
+            return {"status": "moved_to_trash", "id": result.get("id")}
+
+        elif res["status"] == "rejected":
+
+            return {
+                "status": "user_rejection",
+                "message": "user cancelled to trash email"
+            }
+
+        elif res["status"] == "edit":
+
+            return {
+                "status": "edit_request",
+                "email_id": email_id,
+                "feedback": res["feedback"]
+            }
+
+        return {
+            "status": "unknown_response",
+            "message": f"Unexpected status: {res["status"]}"
+        }
 
 
     # 10. Manage labels
@@ -374,7 +461,10 @@ def create_gmail_tools(credentials):
                 userId="me"
             ).execute()
 
-            return result.get("labels", [])
+            return [
+                {"id": l.get("id"), "name": l.get("name")}
+                for l in result.get("labels", [])
+            ]
 
 
         elif action == "create":
@@ -387,7 +477,7 @@ def create_gmail_tools(credentials):
                 body={"name": label_name}
             ).execute()
 
-            return result
+            return {"id": result.get("id"), "name": result.get("name")}
 
 
         elif action == "apply":
@@ -445,20 +535,52 @@ def create_gmail_tools(credentials):
         Send a new email.
         """
 
+        
+
         raw = create_raw_message(
             to, subject, body, cc, bcc
         )
 
-        result = service.users().messages().send(
-            userId="me",
-            body={"raw": raw}
-        ).execute()
+        res = interrupts(
+            "send_email",
+            {
+             "email":raw
+            },
+            "do you  really want to send this email "
+        )
 
+        if res["status"] == "approved":
+            
+
+            result = service.users().messages().send(
+                userId="me",
+                body={"raw": raw}
+            ).execute()
+
+            return {
+                "status": "sent",
+                "message_id": result.get("id"),
+                "thread_id": result.get("threadId")
+            }
+
+        elif res["status"] == "rejected":
+
+            return{
+                "status":"user_rejection",
+                "message":"you just canceled to send email"
+            }
+
+        elif res["status"] == "edit":
+             return {
+                            "status": "edit_request",
+                            "email": raw,
+                            "feedback": res["feedback"]
+                        }
         return {
-            "status": "sent",
-            "message_id": result.get("id"),
-            "thread_id": result.get("threadId")
-        }
+                    "status": "unknown_response",
+                    "message": f"Unexpected status: {res["status"]}"
+                }
+
 
 
     # 12. Reply to email
@@ -533,7 +655,9 @@ def create_gmail_tools(credentials):
             format="full"
         ).execute()
 
-        details = extract_email_details(original)
+        # Forwarding needs the full body, so use a much higher limit here.
+        # This runs inside the tool and the text is NOT sent to the LLM.
+        details = extract_email_details(original, limit=100000)
 
         forwarded_body = f"""
 ---------- Forwarded message ----------
@@ -606,18 +730,45 @@ Subject: {details["subject"]}
         Send an existing Gmail draft.
         """
 
-        result = service.users().drafts().send(
-            userId="me",
-            body={
-                "id": draft_id
-            }
-        ).execute()
+        res = interrupts(
+            "send_draft",
+           draft_id,
+            "do you wanna send draft message"
 
+        )
+
+        if res["status"] == "approved":
+
+            result = service.users().drafts().send(
+                userId="me",
+                body={
+                    "id": draft_id
+                }
+            ).execute()
+
+            return {
+                "status": "draft_sent",
+                "message_id": result.get("id"),
+                "thread_id": result.get("threadId")
+            }
+        elif res["status"] == "rejected":
+
+            return{
+                "status":"user_rejection",
+                "message":"user rejected this operation "
+            }
+
+        elif res["status"] == "edit":
+
+            return {
+                                    "status": "edit_request",
+                                    "feedback": res["feedback"],
+                                    "draft_id":draft_id
+                                    }
         return {
-            "status": "draft_sent",
-            "message_id": result.get("id"),
-            "thread_id": result.get("threadId")
-        }
+                            "status": "unknown_response",
+                            "message": f"Unexpected status: {res["status"]}"
+                        }
 
 
     # =====================================
@@ -641,4 +792,3 @@ Subject: {details["subject"]}
         create_draft,
         send_draft
     ]
-

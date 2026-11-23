@@ -6,7 +6,7 @@ from typing import Optional, List
 from langchain_core.tools import tool
 
 from ai.tools.github.connection import GitHubConnection
-
+from ai.interrupts.inter import interrupts
 
 # --------------------------------------------------
 # COMMON HELPER
@@ -224,6 +224,8 @@ async def get_tools():
         Create a new repository in the authenticated user's GitHub account.
         """
 
+        print("create repo tool executed")
+
         data = await get_github_api(
             "POST",
             "/user/repos",
@@ -438,19 +440,45 @@ async def get_tools():
             "body": body
         }
 
-        if labels:
-            payload["labels"] = labels
-
-        data = await get_github_api(
-            "POST",
-            f"/repos/{owner}/{repo}/issues",
-            json=payload
+        res = interrupts(
+            "create issue",
+            payload,
+            "do you really want to create this issue"
         )
 
-        if is_error(data):
-            return format_result(data)
+        if res["status"] == "approved":
 
-        return format_result(slim_created(data))
+         if labels:
+            payload["labels"] = labels
+
+            data = await get_github_api(
+                "POST",
+                f"/repos/{owner}/{repo}/issues",
+                json=payload
+            )
+
+            if is_error(data):
+                return format_result(data)
+
+            return format_result(slim_created(data))
+        elif res["status"]=="rejected":
+            return{
+                "status":"user_rejection",
+                "message":"user rejected to create new issue"
+            }
+
+        elif res["status"] == "edit":
+
+            return{
+                "status":"edit_request",
+                "issue":payload,
+                "feedback":res["feedback"]
+            }
+
+        return {
+                    "status": "unknown_response",
+                    "message": f"Unexpected status: {res["status"]}"
+                }
 
 
     @tool
@@ -481,16 +509,44 @@ async def get_tools():
         if not payload:
             return "No update fields provided."
 
-        data = await get_github_api(
-            "PATCH",
-            f"/repos/{owner}/{repo}/issues/{issue_number}",
-            json=payload
-        )
 
-        if is_error(data):
-            return format_result(data)
+        res = interrupts(
+                    "create issue",
+                    payload,
+                    "do you really want to update this issue"
+                )
 
-        return format_result(slim_created(data))
+        if res["status"] == "approved":
+
+            data = await get_github_api(
+                "PATCH",
+                f"/repos/{owner}/{repo}/issues/{issue_number}",
+                json=payload
+            )
+
+            if is_error(data):
+                return format_result(data)
+
+            return format_result(slim_created(data))
+
+        elif res["status"] == "rejected":
+            return{
+                            "status":"user_rejection",
+                            "message":"user rejected to update that issue"
+                        }
+        elif res["status"] == "edit":
+
+             return{
+                            "status":"edit_request",
+                            "issue":payload,
+                            "feedback":res["feedback"]
+                        }
+
+        return {
+                            "status": "unknown_response",
+                            "message": f"Unexpected status: {res["status"]}"
+                        }
+
 
 
     # ==================================================

@@ -78,7 +78,7 @@ async def call_back_google(request, db):
     except Exception as exc:
         raise HTTPException(
             status_code=400,
-            detail="Google authentication failed"
+            detail=f"Google authentication failed=> {str(exc)}"
         ) from exc
 
     user_info = google_token.get("userinfo")
@@ -148,5 +148,5 @@ async def call_back_google(request, db):
 
         raise HTTPException(
             status_code=500,
-            detail="User authentication failed"
+            detail=f"User authentication failed 2 => {err}"
         ) from err

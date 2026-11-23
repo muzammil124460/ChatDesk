@@ -1,9 +1,8 @@
 from langgraph.graph import StateGraph,START,END
 from ai.state.agent_state import Agent_state
-from ai.agents.input import input_agent
+from ai.agents.input import input_agent,system_prompt
 from ai.agents.email import chat_controller
 from langgraph.runtime import Runtime
-
 import json
 from pydantic_model.agent_contexts import Agent_context
 from fastapi import HTTPException
@@ -15,301 +14,308 @@ from dotenv import load_dotenv
 from ai.agents.drive import drive_agent
 from ai.state.agent_state import Agent_state
 from pydantic_model.agent_contexts import Agent_context
-
+from ai.logic.state_handle_functions import is_failed , is_completed
 import os 
 import traceback
 load_dotenv()
-
-
+from ai.logic.state_handle_functions import old_result
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.errors import GraphInterrupt
+from db.connection import get_db_context
+from db.user import User
+# Planner Input Node
 def input_node(state):
 
-    print("input node activated")
+    print("Input node activated")
 
     user_input = state.inputs
 
-    ai_response = input_agent.invoke({
+    try:
 
-    "messages": [
-        {"role": "user", "content": user_input}
-    ]
+        ai_response = input_agent.invoke([
+            {
+                "role": "system",
+                "content": system_prompt
+            },
+            {
+                "role": "user",
+                "content": user_input
+            }
+        ])
 
-})
+        print("Final input response:", ai_response)
+
+        return {
+            "tasks": ai_response.tasks
+        }
+
+    except Exception as e:
+
+        print("Input agent error:", repr(e))
+
+        raise
 
 
-    final_response = ai_response["messages"][-1].content
+def supervisor_node(state):
 
-    print("final input res",final_response)
+    print("supervisor node activated")
 
-    converted = json.loads(final_response)
-
-  
-    return {
-       "tasks": converted["tasks"]
-
-    }
-
-
-
-def supervised_node(state):
-    print("supervised node activated")
-
-    tasks = state.tasks
-
-    for task in tasks:
+    for task in state.tasks:
 
         if task.status == "pending":
 
-            state.current_task = task.task_id
+            return {
+                "current_task": {
+                    task.task_id: task.instruction
+                }
+            }
 
-            if task.agent == "gmail":
-                return "email_node"
+    return {
+        "current_task": {}
+    }
 
-            if task.agent == "notion":
-                 return "notion_node"
-            
-            if task.agent == "github":
-                return "github_node"
+def supervised_node(state):
 
-            if task.agent == "wikipedia":
-                 return "wikipedia_node"
+    print("supervisor routing activated")
 
-            if task.agent == "Google Drive":
-                return "drive_node"
-            
-            if task.agent == "Google Calendar":
-                return "calendar_node"
+    if not state.current_task:
+        return "final_node"
+
+    task_id = next(iter(state.current_task))
+
+    task = next(
+        task for task in state.tasks
+        if task.task_id == task_id
+    )
+
+    if task.agent == "gmail":
+        return "email_node"
+
+    if task.agent == "notion":
+        return "notion_node"
+
+    if task.agent == "github":
+        return "github_node"
+
+    if task.agent == "wikipedia":
+        return "wikipedia_node"
+
+    if task.agent == "Google Drive":
+        return "drive_node"
+
+    if task.agent == "Google Calendar":
+        return "calendar_node"
+
+    return "final_node"
 
 
 async def email_node(state, runtime: Runtime[Agent_context]):
 
     print("email node activated")
+    task_id = None
 
     try:
+        task_id, instruction = next(iter(state.current_task.items()))
+
+
+        past_result = old_result(state,task_id)
+
 
         
         response = await chat_controller(
                           runtime.context.credentials,
-                          state.inputs
+                            f"""
+            This is your instruction: {instruction}
+
+            Previous dependent task results (if available):
+            {past_result}
+
+            Use these previous results if they are relevant.
+            """
                       )
 
-        
-
-        updated_tasks = []
-
-        for task in state.tasks:
-
-            if task.task_id == state.current_task:
-
-                updated_task = task.model_copy(
-                    update={
-                        "status": "completed",
-                        "result": [str(response)]
-                    }
-                )
-
-                updated_tasks.append(updated_task)
-
-            else:
-                updated_tasks.append(task)
+        updated_tasks = is_completed(state,response)
 
         return {
             "tasks": updated_tasks,
-            "result": {
-                "gmail_agent": response
-            },
-            "completed_task": [state.current_task],
-            "current_task": None
+            "completed_task": [task_id],
+            "current_task": {}
         }
+    except GraphInterrupt:
+        raise
 
     except Exception as e:
 
         print("Email error:", repr(e))
+        updated_task = is_failed(state,e)
 
-        raise HTTPException(
-            status_code=500,
-            detail="Error from email node"
-        )
-    
+        return {
+                        "tasks":updated_task ,
+                        "current_task": {}  ,
+                        "failed_task": [task_id]     
+        }
+
 
 async def notion_node(state,runtime:Runtime[Agent_context]):
-      print("motion node activated")
+     
+      print("notion node activated")
+      task_id = None
 
-      print("email node activated")
-      
+
       try:
+              task_id, instruction = next(iter(state.current_task.items()))
+              past_result = old_result(state,task_id)
+
+
       
               response = await notion_agent(
                           token= os.getenv("NOTION_TOKEN"),
-                          query=state.inputs
+                          query=  f"""
+                                      This is your instruction: {instruction}
+                          
+                                      Previous dependent task results (if available):
+                                      {past_result}
+                          
+                                      Use these previous results if they are relevant.
+                                      """
                       )
 
               final_res =response["messages"][-1].content
-      
-              updated_tasks = []
-      
-              for task in state.tasks:
-      
-                  if task.task_id == state.current_task:
-      
-                      updated_task = task.model_copy(
-                          update={
-                              "status": "completed",
-                              "result": [str(final_res)]
-                          }
-                      )
-      
-                      updated_tasks.append(updated_task)
-      
-                  else:
-                      updated_tasks.append(task)
-      
+
+              updated_tasks = is_completed(state,final_res)
+              
               return {
-                  "tasks": updated_tasks,
-                  "result": {
-                      "notion_agent": final_res
-                  },
-                  "completed_task": [state.current_task],
-                  "current_task": None
-              }
+                          "tasks": updated_tasks,
+                          "completed_task": [task_id],
+                          "current_task": {}
+                      }
 
       except Exception as e:
 
         print("Notion error:", repr(e))
 
-        updated_tasks = []
-
-        for task in state.tasks:
-
-            if task.task_id == state.current_task:
-
-                updated_task = task.model_copy(
-                    update={
-                        "status": "failed",
-                        "error": str(e)
-                    }
-                )
-
-                updated_tasks.append(updated_task)
-
-            else:
-                updated_tasks.append(task)
-
+        updated_tasks = is_failed(state,e)
         return {
             "tasks": updated_tasks,
-            "failed_task": [state.current_task],
-            "current_task": None
+            "failed_task": [task_id],
+            "current_task": {}
         }
       
           
 
-async def github_node(state,runtime:Runtime[Agent_context]):
-      print("github node activated")
+async def github_node(state, runtime: Runtime[Agent_context]):
 
-      
-      try:
-      
-              response = await github_agent(
-                          token= os.getenv("GITHUB_TOKEN"),
-                          query=state.inputs
-                      )
+    print("github node activated")
 
-              
-      
-              updated_tasks = []
-      
-              for task in state.tasks:
-      
-                  if task.task_id == state.current_task:
-      
-                      updated_task = task.model_copy(
-                          update={
-                              "status": "completed",
-                              "result": [str(response)]
-                          }
-                      )
-      
-                      updated_tasks.append(updated_task)
-      
-                  else:
-                      updated_tasks.append(task)
-      
-              return {
-                  "tasks": updated_tasks,
-                  "result": {
-                      "github_agent": response
-                  },
-                  "completed_task": [state.current_task],
-                  "current_task": None
-              }
-
-      except Exception as e:
-
-        print("github node error:", repr(e))
-
-        updated_tasks = []
-
-        for task in state.tasks:
-
-            if task.task_id == state.current_task:
-
-                updated_task = task.model_copy(
-                    update={
-                        "status": "failed",
-                        "error": str(e)
-                    }
-                )
-
-                updated_tasks.append(updated_task)
-
-            else:
-                updated_tasks.append(task)
-
-        return {
-            "tasks": updated_tasks,
-            "failed_task": [state.current_task],
-            "current_task": None
-        }
-
-
-async def wikipedia_node(state):
-
-    print("Wikipedia node activated")
+    task_id = None
 
     try:
 
-        response = await wikipedia_agent(
-            query=state.inputs
+        task_id, instruction = next(iter(state.current_task.items()))
+
+        user_id = state.user_id
+
+        # Database se user aur GitHub token fetch karo
+        with get_db_context() as db:
+
+            user = db.query(User).filter(
+                User.id == user_id
+            ).first()
+
+            if not user or not user.github_access_token:
+
+                updated_tasks = is_completed(
+                    state,
+                    "Please connect your GitHub account before performing GitHub tasks."
+                )
+
+                return {
+                    "tasks": updated_tasks,
+                    "completed_task": [task_id],
+                    "current_task": {}
+                }
+
+            access_token = user.github_access_token
+
+        # Database session ab close ho chuka hai.
+        # Token local variable mein available hai.
+
+        past_result = old_result(state, task_id)
+
+        response = await github_agent(
+            token=access_token,
+            query=f"""
+                This is your instruction: {instruction}
+
+                Previous dependent task results:
+                {past_result}
+
+                Use these results if relevant.
+            """
         )
 
-        tasks = state.tasks
-        current_task = state.current_task
-
-        # Current task ko completed mark karo
-        for task in tasks:
-
-            if task.task_id == current_task:
-                task.status = "completed"
-                break
-
-        result = dict(state.result or {})
-        result["wikipedia"] = response
+        updated_tasks = is_completed(state, response)
 
         return {
-            "tasks": tasks,
-            "result": result,
-            "completed_task": current_task,
-            "current_task": None
+            "tasks": updated_tasks,
+            "completed_task": [task_id],
+            "current_task": {}
+        }
+
+    except GraphInterrupt:
+        raise
+
+    except Exception as e:
+
+        print("github node error:", repr(e))
+
+        updated_tasks = is_failed(state, e)
+
+        return {
+            "tasks": updated_tasks,
+            "failed_task": [task_id] if task_id else [],
+            "current_task": {}
+        }
+async def wikipedia_node(state):
+
+    print("Wikipedia node activated")
+    task_id = None
+
+    try:
+        task_id, instruction = next(iter(state.current_task.items()))
+        past_result = old_result(state,task_id)
+        response = await wikipedia_agent(
+            query=  f"""
+                        This is your instruction: {instruction}
+            
+                        Previous dependent task results (if available):
+                        {past_result}
+            
+                        Use these previous results if they are relevant.
+                        """
+        )
+
+        updated_taskes = is_completed(state,response)
+      
+
+        return {
+            "tasks": updated_taskes,
+            "completed_task": [task_id],
+            "current_task": {}
         }
 
     except Exception as e:
 
         print("Wikipedia node error:", repr(e))
 
+        updated_tasks = is_failed(state,e)
+
         return {
-            "failed_task": state.current_task,
-            "current_task": None,
-            "error_result": str(e)
-        }
+                    "tasks": updated_tasks,
+                    "failed_task": [task_id],
+                    "current_task": {}
+                }
+        
 
 from langgraph.runtime import Runtime
 from fastapi import HTTPException
@@ -319,30 +325,46 @@ from fastapi import HTTPException
 async def drive_node(state, runtime: Runtime[Agent_context]):
 
     print("Drive node activated")
+    task_id = None
 
     try:
+        task_id, instruction = next(iter(state.current_task.items()))
+        past_result = old_result(state,task_id)
         response = await drive_agent(
             credentials=runtime.context.credentials,
-            query=state.inputs
+            query=  f"""
+                        This is your instruction: {instruction}
+            
+                        Previous dependent task results (if available):
+                        {past_result}
+            
+                        Use these previous results if they are relevant.
+                        """
         )
 
         print("Drive response:", response)
 
-        return {
-            "result": {
-                **state.result,
-                "drive": response
-            },
-            "completed_task": state.current_task,
-            "current_task": None
+        updated_tasks = is_completed(state,response)
+
+        return{
+             "tasks":updated_tasks,
+             "current_task":{},
+             "completed_task":[task_id]
+
         }
+
+       
 
     except Exception as e:
         print("Drive node error:", str(e))
-        raise HTTPException(
-            status_code=500,
-            detail=f"Drive agent error: {str(e)}"
-        )
+
+        updated_tasks = is_failed(state,e)
+
+        return {
+                    "tasks": updated_tasks,
+                    "failed_task": [task_id],
+                    "current_task": {}
+                }
 
 
 from ai.agents.calendar import calendar_agent
@@ -353,40 +375,30 @@ from pydantic_model.agent_contexts import Agent_context
 async def calendar_node(state, runtime: Runtime[Agent_context]):
 
     print("Calendar node activated")
+    task_id = None
 
     try:
+        task_id, instruction = next(iter(state.current_task.items()))
+        past_result = old_result(state,task_id)
        
         # 2. Calendar agent execute karo
         response = await calendar_agent(
             credentials=runtime.context.credentials,
-            query=state.inputs
+            query=  f"""
+                        This is your instruction: {instruction}
+            
+                        Previous dependent task results (if available):
+                        {past_result}
+            
+                        Use these previous results if they are relevant.
+                        """
         )
 
-        updated_tasks = []
-        
-        for task in state.tasks:
-        
-            if task.task_id == state.current_task:
-        
-                    updated_task = task.model_copy(
-                            update={
-                                "status": "completed",
-                                "result": [str(response)]
-                            }
-                        )
-        
-                    updated_tasks.append(updated_task)
-        
-            else:
-                        updated_tasks.append(task)
-        
+        updated_tasks = is_completed(state,response)
         return {
                     "tasks": updated_tasks,
-                    "result": {
-                        "gmail_agent": response
-                    },
-                    "completed_task": [state.current_task],
-                    "current_task": None
+                    "completed_task": [task_id],
+                    "current_task": {}
                 }
 
     
@@ -394,16 +406,44 @@ async def calendar_node(state, runtime: Runtime[Agent_context]):
     
     except Exception as e:
         print("Calendar node error:", repr(e))
-        traceback.print_exc()
+
+        updated_tasks = is_failed(state,e)
+
+        return{
+                     "task":updated_tasks,
+                     "current_task":{},
+                     "failed_task":[task_id]
+        
+                }
+
+from ai.agents.final import final_agent
+
+
+async def final_node(state, runtime: Runtime[Agent_context]):
+
+    print("final node activated")
+    task_id = None
+
+    try:
+
+       
+        # 2. Calendar agent execute karo
+        response = await final_agent(state)
+
+        
 
         return {
+            "finale_result":response
+        }
+    
+
+    
+    except Exception as e:
+        print("final node error:", repr(e))
+
+        return{
             "error_result": str(e)
         }
-
-
-
-
-
 
 
 
@@ -414,9 +454,6 @@ builder = StateGraph(
     )
 
 
-
-
-
 builder.add_node("input_node",input_node)
 builder.add_node("email_node",email_node)
 builder.add_node("notion_node",notion_node)
@@ -424,19 +461,38 @@ builder.add_node("github_node",github_node)
 builder.add_node("wikipedia_node",wikipedia_node)
 builder.add_node("drive_node",drive_node)
 builder.add_node("calendar_node",calendar_node)
+builder.add_node("final_node",final_node)
+builder.add_node("supervisor_node", supervisor_node)
 
 
+builder.add_edge(START, "input_node")
 
-builder.add_edge(START,"input_node")
-builder.add_conditional_edges("input_node",supervised_node)
-builder.add_edge("email_node",END)
-builder.add_edge("notion_node",END)
-builder.add_edge("github_node",END)
-builder.add_edge("wikipedia_node",END)
-builder.add_edge("drive_node",END)
-builder.add_edge("calendar_node",END)
+# Input ke baad Supervisor
+builder.add_edge("input_node", "supervisor_node")
 
-graph = builder.compile()
+# Supervisor decides which node should execute
+builder.add_conditional_edges(
+    "supervisor_node",
+    supervised_node
+)
+
+
+# Every agent returns to Supervisor
+builder.add_edge("email_node", "supervisor_node")
+builder.add_edge("notion_node", "supervisor_node")
+builder.add_edge("github_node", "supervisor_node")
+builder.add_edge("wikipedia_node", "supervisor_node")
+builder.add_edge("drive_node", "supervisor_node")
+builder.add_edge("calendar_node", "supervisor_node")
+
+
+# Final node ends workflow
+builder.add_edge("final_node", END)
+
+graph = builder.compile(
+checkpointer=MemorySaver()
+)
+
 
 
 

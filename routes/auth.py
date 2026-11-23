@@ -12,6 +12,10 @@ auth = APIRouter(prefix="/auth")
 
 
 
+
+
+
+
 @auth.get("/login", name="google_login")
 async def login(request: Request):
     return await login_fun(request)

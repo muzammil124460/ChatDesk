@@ -7,22 +7,24 @@ class Tasks(BaseModel):
     agent:str
     instruction:str
     status:str
-    result:list[str] | None= None
-    error:list[str] | None = None
+    result:str | None= None
+    error:str| None = None
+    depends_on:list[str]
 
 class Agent_state(BaseModel):
 
     inputs : str
 
+    user_id:str
+
     tasks : list[Tasks] = Field(default_factory=list)
 
-    current_task : str | None = None
+    current_task : dict[str , Any]=Field(default_factory=dict)
 
     completed_task : list[str] | None = None
 
-    failed_task : list[str] | None = None
+    failed_task :list[str] | None = None
 
-    result : dict[str , Any]=Field(default_factory=dict)
 
     # human approval
 
@@ -33,3 +35,5 @@ class Agent_state(BaseModel):
     error_result : str | None = None
 
 
+class PlannerOutput(BaseModel):
+    tasks: list[Tasks]
