@@ -18,6 +18,8 @@ def github_log_controller(request):
 
 async def github_call_back_controller(code, db,):
 
+    print("github call back code" + code)
+
     params = {
         "client_id": github_client_id,
         "client_secret": github_client_secret,

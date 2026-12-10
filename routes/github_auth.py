@@ -11,6 +11,10 @@ github_route = APIRouter(
 async def github_login(request: Request):
     return  github_log_controller(request)
 
+
+
+# ***** here you have to add is_authentication depend
+
 @github_route.get("/callback",)
 async def github_call_back(code:str,db:Session =Depends(get_db),):
     return await github_call_back_controller(code,db,)

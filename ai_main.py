@@ -163,13 +163,37 @@ async def notion_node(state,runtime:Runtime[Agent_context]):
 
 
       try:
+              user_id = state.user_id
+
+              with get_db_context() as db:
+
+                    user = db.query(User).filter(
+                        User.id == user_id
+                    ).first()
+
+                    if not user or not user.notion_access_token:
+                       print("user not found in github node")
+                      
+                       updated_tasks = is_completed(
+                                          state,
+                                          "Please connect your notion account before performing notion tasks."
+                                      )
+                      
+                       return {
+                                          "tasks": updated_tasks,
+                                          "completed_task": [task_id],
+                                          "current_task": {}
+                                      }
+
+              access_token = user.notion_access_token
+
               task_id, instruction = next(iter(state.current_task.items()))
               past_result = old_result(state,task_id)
 
 
       
               response = await notion_agent(
-                          token= os.getenv("NOTION_TOKEN"),
+                          token= access_token,
                           query=  f"""
                                       This is your instruction: {instruction}
                           
@@ -223,6 +247,7 @@ async def github_node(state, runtime: Runtime[Agent_context]):
             ).first()
 
             if not user or not user.github_access_token:
+                print("user not found in github node")
 
                 updated_tasks = is_completed(
                     state,
@@ -236,6 +261,8 @@ async def github_node(state, runtime: Runtime[Agent_context]):
                 }
 
             access_token = user.github_access_token
+
+            print("github access code founded = " + access_token)
 
         # Database session ab close ho chuka hai.
         # Token local variable mein available hai.
@@ -276,6 +303,9 @@ async def github_node(state, runtime: Runtime[Agent_context]):
             "failed_task": [task_id] if task_id else [],
             "current_task": {}
         }
+
+
+
 async def wikipedia_node(state):
 
     print("Wikipedia node activated")

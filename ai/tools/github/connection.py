@@ -11,9 +11,9 @@ class GitHubConnection:
 
     BASE_URL = "https://api.github.com"
 
-    def __init__(self):
+    def __init__(self,access_token):
 
-        self.token = os.getenv("GITHUB_TOKEN")
+        self.token = access_token
 
         if not self.token:
             raise ValueError("GITHUB_TOKEN is missing in .env")

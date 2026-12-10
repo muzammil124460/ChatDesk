@@ -12,34 +12,33 @@ from ai.interrupts.inter import interrupts
 # COMMON HELPER
 # --------------------------------------------------
 
-async def get_github_api(method: str, endpoint: str, **kwargs):
+# async def get_github_api(method: str, github_object : object , endpoint: str, **kwargs):
 
-    github = GitHubConnection()
 
-    try:
-        return await github.request(
-            method=method,
-            endpoint=endpoint,
-            **kwargs
-        )
+#     try:
+#         return await github_object.request(
+#             method=method,
+#             endpoint=endpoint,
+#             **kwargs
+#         )
 
-    except httpx.HTTPStatusError as e:
+#     except httpx.HTTPStatusError as e:
 
-        return {
-            "error": True,
-            "status_code": e.response.status_code,
-            "message": e.response.text[:1000]
-        }
+#         return {
+#             "error": True,
+#             "status_code": e.response.status_code,
+#             "message": e.response.text[:1000]
+#         }
 
-    except Exception as e:
+#     except Exception as e:
 
-        return {
-            "error": True,
-            "message": str(e)
-        }
+#         return {
+#             "error": True,
+#             "message": str(e)
+#         }
 
-    finally:
-        await github.close()
+#     finally:
+#         await github_object.close()
 
 
 # --------------------------------------------------
@@ -136,7 +135,40 @@ def slim_created(data):
 # TOOLS
 # ==================================================
 
-async def get_tools():
+async def get_tools(github_object):
+
+    print("github object founded"  , github_object)
+
+
+    async def get_github_api(method: str , endpoint: str, **kwargs):
+
+
+        try:
+            return await github_object.request(
+                method=method,
+                endpoint=endpoint,
+                **kwargs
+            )
+
+        except httpx.HTTPStatusError as e:
+
+            return {
+                "error": True,
+                "status_code": e.response.status_code,
+                "message": e.response.text[:1000]
+            }
+
+        except Exception as e:
+
+            return {
+                "error": True,
+                "message": str(e)
+            }
+
+        finally:
+            await github_object.close()
+
+
 
     # ==================================================
     # 1. REPOSITORY MANAGEMENT (4 TOOLS)

@@ -5,11 +5,21 @@ from ai.model.llm_model import model
 from ai.tools.github.github_tool import get_tools
 from fastapi import HTTPException
 from ai.tools.github.terbo import TokenProbe
+from ai.tools.github.connection import GitHubConnection
 
 async def github_agent(query,token):
 
+    print("github agent activated")
+
     try:
-        tools = await get_tools()
+
+        github_object = GitHubConnection(access_token=token)
+
+        print("github object is create" , github_object)
+
+
+
+        tools = await get_tools(github_object)
 
         github = create_agent(
         

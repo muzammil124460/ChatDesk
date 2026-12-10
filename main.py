@@ -6,6 +6,7 @@ from routes.auth import auth
 from routes.chat import chat_route
 from dotenv import load_dotenv
 from routes.github_auth import github_route
+from routes.notion_auth import notion_route
 load_dotenv()
 
 app = FastAPI()
@@ -30,6 +31,9 @@ app.add_middleware(
 
 app.include_router(auth)
 app.include_router(github_route)
+app.include_router(notion_route)
+
+
 
 app.include_router(chat_route)
 @app.get("/")
