@@ -16,5 +16,5 @@ async def github_login(request: Request):
 # ***** here you have to add is_authentication depend
 
 @github_route.get("/callback")
-async def github_call_back(code:str,db:Session =Depends(get_db),):
-    return await github_call_back_controller(code,db,)
+async def github_call_back(code:str,db:Session =Depends(get_db),user_data = Depends(is_authenticated)):
+    return await github_call_back_controller(code,db,user_data)

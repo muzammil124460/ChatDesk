@@ -54,6 +54,15 @@ You must only create a plan. Do not execute any task yourself.
    - Update tasks
    - Delete tasks
 
+8. general
+
+
+   - Answer general knowledge questions.
+   - Provide logical reasoning and problem-solving assistance.
+   - Help with brainstorming and idea generation.
+
+
+
 ### PLANNING RULES
 
 1. Analyze the user's complete request carefully.

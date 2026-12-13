@@ -4,7 +4,6 @@ import httpx
 
 from dotenv import load_dotenv
 from urllib.parse import urlencode
-from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from starlette.responses import RedirectResponse
 from fastapi import HTTPException
 
@@ -39,7 +38,7 @@ def notion_login_controller():
     return RedirectResponse(url, status_code=302)
 
 
-async def notion_callback_controller(code, db ):
+async def notion_callback_controller(code, db ,user_data):
 
     print("user id founded here -<","and code also ",code)
 
@@ -78,7 +77,7 @@ async def notion_callback_controller(code, db ):
 
         # Save token in database
         user = db.query(User).filter(
-            User.id == "1"
+            User.id == user_data["id"]
         ).first()
 
         if not user:

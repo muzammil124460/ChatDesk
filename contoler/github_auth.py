@@ -16,7 +16,7 @@ def github_log_controller(request):
     return RedirectResponse(f"https://github.com/login/oauth/authorize?client_id={github_client_id}",status_code=302)
 
 
-async def github_call_back_controller(code, db,):
+async def github_call_back_controller(code, db,user_data):
 
     print("github call back code" + code)
 
@@ -62,7 +62,7 @@ async def github_call_back_controller(code, db,):
     try:
 
         user = db.query(User).filter(
-            User.id == "1"
+            User.id == user_data["id"]
         ).first()
 
         if not user:

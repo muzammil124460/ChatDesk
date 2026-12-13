@@ -23,6 +23,9 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.errors import GraphInterrupt
 from db.connection import get_db_context
 from db.user import User
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
+
 # Planner Input Node
 def input_node(state):
 
@@ -106,6 +109,9 @@ def supervised_node(state):
     if task.agent == "Google Calendar":
         return "calendar_node"
 
+    if task.agent == "general":
+        return "general_node"
+
     return "final_node"
 
 
@@ -178,6 +184,9 @@ async def notion_node(state,runtime:Runtime[Agent_context]):
                                           state,
                                           "Please connect your notion account before performing notion tasks."
                                       )
+                       task_id, instruction = next(iter(state.current_task.items()))
+                       past_result = old_result(state,task_id)
+                       
                       
                        return {
                                           "tasks": updated_tasks,
@@ -446,6 +455,47 @@ async def calendar_node(state, runtime: Runtime[Agent_context]):
         
                 }
 
+
+from ai.agents.general_agent import general_agent
+
+async def general_node(state):
+
+    task_id, instruction = next(iter(state.current_task.items()))
+    past_result = old_result(state,task_id)
+    
+
+    try:
+        response =  await general_agent(instruction)
+
+        if not response:
+             raise HTTPException(
+                 status_code=401,
+                 detail="response nod found"
+             )
+
+        updated_tasks = is_completed(state,res=response)
+
+        return {
+                             "tasks": updated_tasks,
+                             "completed_task": [task_id],
+                             "current_task": {}
+                         }
+    except Exception as e:
+            print("general node error:", repr(e))
+    
+            updated_tasks = is_failed(state,e)
+    
+            return{
+                         "task":updated_tasks,
+                         "current_task":{},
+                         "failed_task":[task_id]
+            
+                    }
+         
+
+
+
+
 from ai.agents.final import final_agent
 
 
@@ -493,6 +543,7 @@ builder.add_node("drive_node",drive_node)
 builder.add_node("calendar_node",calendar_node)
 builder.add_node("final_node",final_node)
 builder.add_node("supervisor_node", supervisor_node)
+builder.add_node("general_node", general_node)
 
 
 builder.add_edge(START, "input_node")
@@ -514,6 +565,7 @@ builder.add_edge("github_node", "supervisor_node")
 builder.add_edge("wikipedia_node", "supervisor_node")
 builder.add_edge("drive_node", "supervisor_node")
 builder.add_edge("calendar_node", "supervisor_node")
+builder.add_edge("general_node", "supervisor_node")
 
 
 # Final node ends workflow
