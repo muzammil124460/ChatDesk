@@ -13,10 +13,16 @@ github_client_secret = os.getenv("GITHUB_CLIENT_SECRET")
 
 def github_log_controller(request):
 
-    return RedirectResponse(f"https://github.com/login/oauth/authorize?client_id={github_client_id}",status_code=302)
+    return RedirectResponse(
+        "https://github.com/login/oauth/authorize"
+        f"?client_id={github_client_id}&scope=repo%20read:user",
+        status_code=302,
+    )
 
 
 async def github_call_back_controller(code, db,user_data):
+
+
 
     print("github call back code" + code)
 
@@ -43,6 +49,7 @@ async def github_call_back_controller(code, db,user_data):
             response.raise_for_status()
 
             response_json = response.json()
+            print("expires_in:", response_json.get("expires_in"))
 
         access_token = response_json.get("access_token")
 
@@ -62,7 +69,7 @@ async def github_call_back_controller(code, db,user_data):
     try:
 
         user = db.query(User).filter(
-            User.id == user_data["id"]
+            User.id ==  int(user_data["id"])
         ).first()
 
         if not user:

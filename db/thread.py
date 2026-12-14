@@ -1,6 +1,6 @@
 from db.connection import Base
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import ForeignKey, Integer, String,Column,Text
 
 
 class Thread(Base):
@@ -22,3 +22,7 @@ class Thread(Base):
         String(255),
         nullable=True
     )
+
+    conversation_summary = Column(Text, nullable=True)
+
+    summary_through_id = Column(Integer, nullable=True)

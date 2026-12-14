@@ -35,6 +35,7 @@ INSTRUCTIONS:
 8. Use simple, friendly language.
 9. Avoid repeating the same information.
 10. Give the user one complete final answer.
+11 .dont share not important detail 
 
 Return only the final answer for the user.
 """

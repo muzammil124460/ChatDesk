@@ -15,7 +15,7 @@ from ai.agents.drive import drive_agent
 from ai.state.agent_state import Agent_state
 from pydantic_model.agent_contexts import Agent_context
 from ai.logic.state_handle_functions import is_failed , is_completed
-import os 
+
 import traceback
 load_dotenv()
 from ai.logic.state_handle_functions import old_result
@@ -23,30 +23,48 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.errors import GraphInterrupt
 from db.connection import get_db_context
 from db.user import User
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-
-
+from ai.logic.context_manager import format_conversation_context
+from contoler.notion_auth import get_notion_token
 # Planner Input Node
+
+
+
+
+
+
+
 def input_node(state):
 
     print("Input node activated")
 
-    user_input = state.inputs
+
+    PLANNER_RULES = """
+Create tasks ONLY for <latest_user_message>.
+<conversation_history> is read-only reference. Those requests are already handled,
+never create tasks from them.
+Use history only to resolve words like "it", "that", "usko", "wahi".
+Each task instruction must be self-contained, with all needed names, emails, dates and content.
+"""
+
+    context = format_conversation_context(state)
+
 
     try:
-
+        
+        
         ai_response = input_agent.invoke([
-            {
-                "role": "system",
-                "content": system_prompt
-            },
-            {
-                "role": "user",
-                "content": user_input
-            }
+
+            {"role": "system", "content": system_prompt + PLANNER_RULES},
+            {"role": "user", "content": f"""<conversation_history>
+    {context}
+    </conversation_history>
+
+    <latest_user_message>
+    {state.inputs}
+    </latest_user_message>"""}
+
         ])
 
-        print("Final input response:", ai_response)
 
         return {
             "tasks": ai_response.tasks
@@ -120,6 +138,8 @@ async def email_node(state, runtime: Runtime[Agent_context]):
     print("email node activated")
     task_id = None
 
+
+
     try:
         task_id, instruction = next(iter(state.current_task.items()))
 
@@ -131,7 +151,9 @@ async def email_node(state, runtime: Runtime[Agent_context]):
         response = await chat_controller(
                           runtime.context.credentials,
                             f"""
-            This is your instruction: {instruction}
+
+
+            This is your current instruction: {instruction}
 
             Previous dependent task results (if available):
             {past_result}
@@ -166,6 +188,7 @@ async def notion_node(state,runtime:Runtime[Agent_context]):
      
       print("notion node activated")
       task_id = None
+  
 
 
       try:
@@ -174,11 +197,10 @@ async def notion_node(state,runtime:Runtime[Agent_context]):
               with get_db_context() as db:
 
                     user = db.query(User).filter(
-                        User.id == user_id
+                        User.id == int(user_id)
                     ).first()
 
                     if not user or not user.notion_access_token:
-                       print("user not found in github node")
                       
                        updated_tasks = is_completed(
                                           state,
@@ -194,7 +216,7 @@ async def notion_node(state,runtime:Runtime[Agent_context]):
                                           "current_task": {}
                                       }
 
-              access_token = user.notion_access_token
+              access_token = await get_notion_token(user, db)
 
               task_id, instruction = next(iter(state.current_task.items()))
               past_result = old_result(state,task_id)
@@ -242,6 +264,7 @@ async def github_node(state, runtime: Runtime[Agent_context]):
 
     task_id = None
 
+
     try:
 
         task_id, instruction = next(iter(state.current_task.items()))
@@ -252,11 +275,10 @@ async def github_node(state, runtime: Runtime[Agent_context]):
         with get_db_context() as db:
 
             user = db.query(User).filter(
-                User.id == user_id
+                User.id == int(user_id)
             ).first()
 
             if not user or not user.github_access_token:
-                print("user not found in github node")
 
                 updated_tasks = is_completed(
                     state,
@@ -271,7 +293,6 @@ async def github_node(state, runtime: Runtime[Agent_context]):
 
             access_token = user.github_access_token
 
-            print("github access code founded = " + access_token)
 
         # Database session ab close ho chuka hai.
         # Token local variable mein available hai.
@@ -319,6 +340,7 @@ async def wikipedia_node(state):
 
     print("Wikipedia node activated")
     task_id = None
+
 
     try:
         task_id, instruction = next(iter(state.current_task.items()))
@@ -381,7 +403,6 @@ async def drive_node(state, runtime: Runtime[Agent_context]):
                         """
         )
 
-        print("Drive response:", response)
 
         updated_tasks = is_completed(state,response)
 
@@ -416,6 +437,7 @@ async def calendar_node(state, runtime: Runtime[Agent_context]):
     print("Calendar node activated")
     task_id = None
 
+
     try:
         task_id, instruction = next(iter(state.current_task.items()))
         past_result = old_result(state,task_id)
@@ -449,7 +471,7 @@ async def calendar_node(state, runtime: Runtime[Agent_context]):
         updated_tasks = is_failed(state,e)
 
         return{
-                     "task":updated_tasks,
+                     "tasks":updated_tasks,
                      "current_task":{},
                      "failed_task":[task_id]
         
@@ -462,11 +484,20 @@ async def general_node(state):
 
     task_id, instruction = next(iter(state.current_task.items()))
     past_result = old_result(state,task_id)
+
+
+
     
 
     try:
-        response =  await general_agent(instruction)
+        response = await general_agent(
+            instruction=f"""
+            Task instruction: {instruction}
 
+            Previous dependent task results:
+            {past_result}
+            """,
+        )
         if not response:
              raise HTTPException(
                  status_code=401,
@@ -486,7 +517,7 @@ async def general_node(state):
             updated_tasks = is_failed(state,e)
     
             return{
-                         "task":updated_tasks,
+                         "tasks":updated_tasks,
                          "current_task":{},
                          "failed_task":[task_id]
             
@@ -534,6 +565,10 @@ builder = StateGraph(
     )
 
 
+
+    # Assigning NODES HERE-----------------------------------------------------------
+
+
 builder.add_node("input_node",input_node)
 builder.add_node("email_node",email_node)
 builder.add_node("notion_node",notion_node)
@@ -546,18 +581,16 @@ builder.add_node("supervisor_node", supervisor_node)
 builder.add_node("general_node", general_node)
 
 
+
+# Assigning EDGES HERE-------------------------------------------------------------
+
+
 builder.add_edge(START, "input_node")
-
-# Input ke baad Supervisor
 builder.add_edge("input_node", "supervisor_node")
-
-# Supervisor decides which node should execute
 builder.add_conditional_edges(
     "supervisor_node",
     supervised_node
 )
-
-
 # Every agent returns to Supervisor
 builder.add_edge("email_node", "supervisor_node")
 builder.add_edge("notion_node", "supervisor_node")
@@ -571,9 +604,6 @@ builder.add_edge("general_node", "supervisor_node")
 # Final node ends workflow
 builder.add_edge("final_node", END)
 
-graph = builder.compile(
-checkpointer=MemorySaver()
-)
 
 
 

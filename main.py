@@ -14,6 +14,10 @@ from db.user import User
 from routes.message import router as message_router
 from routes.disconnect import router as disconnect_router
 from db.connection import get_db_context
+from ai_main import builder
+
+
+
 load_dotenv()
 
 app = FastAPI()
@@ -23,6 +27,28 @@ app = FastAPI()
 Base.metadata.create_all(bind=engine)
 print("Database tables created successfully!")
 
+
+from contextlib import asynccontextmanager
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+import os
+
+@asynccontextmanager
+async def lifespan(app:FastAPI):
+
+    async with AsyncPostgresSaver.from_conn_string(
+        os.getenv("DIRECT_URL")
+    ) as checkpointer:
+
+        await checkpointer.setup()
+
+        app.state.graph = builder.compile(
+            checkpointer=checkpointer
+        )
+
+        yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 # middleware
@@ -63,7 +89,6 @@ def test():
             }
 
     except Exception as e:
-        print("health error", e)
 
         return {"error": str(e)}
 

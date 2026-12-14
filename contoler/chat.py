@@ -1,10 +1,9 @@
 
 import json
 
-from fastapi import HTTPException
+from fastapi import HTTPException,Request
 from fastapi.responses import StreamingResponse
 
-from ai_main import graph
 from langgraph.types import Command
 
 from pydantic_model.agent_contexts import Agent_context
@@ -12,9 +11,9 @@ from pydantic_model.agent_contexts import Agent_context
 from db.connection import get_db_context
 from db.chat import Chat
 from db.thread import Thread
-
+from langchain_core.messages import HumanMessage
 from ai.agents.titile_agent import generate_thread_title
-
+from ai.logic.context_manager import prepare_conversation_context
 
 def get_state_value(state, key, default=None):
 
@@ -24,13 +23,26 @@ def get_state_value(state, key, default=None):
     return getattr(state, key, default)
 
 
-async def chat_controller(query, credentials, user_data):
+async def chat_controller(request ,query, credentials, user_data):
+
+
+    graph = request.app.state.graph
+
+    print("chat controller activate")
+
+    
+    print(query)
+
 
     if not query.thread_id:
         raise HTTPException(
             status_code=400,
             detail="Thread ID is required"
         )
+
+    context_data = await prepare_conversation_context(
+    query.thread_id
+)
 
     if query.action not in ["message", "response"]:
         raise HTTPException(
@@ -94,6 +106,12 @@ async def chat_controller(query, credentials, user_data):
 
         graph_input = {
             "inputs": query.instruction,
+            
+        "conversation_summary": context_data["summary"],
+        "recent_messages": context_data["messages"],
+
+        
+        
             "approval_required": False,
             "user_id": str(user_data["id"])
         }

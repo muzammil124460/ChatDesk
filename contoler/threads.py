@@ -1,15 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
 from fastapi import HTTPException
 
 from db.connection import get_db_context

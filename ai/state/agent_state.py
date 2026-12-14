@@ -1,6 +1,9 @@
 from langgraph.graph import StateGraph
 from pydantic import BaseModel,Field
 from typing import Any
+from typing import Annotated
+from langchain_core.messages import AnyMessage
+from langgraph.graph.message import add_messages
 
 class Tasks(BaseModel):
     task_id:str
@@ -24,6 +27,11 @@ class Agent_state(BaseModel):
     completed_task : list[str] | None = None
 
     failed_task :list[str] | None = None
+    
+    recent_messages: list[dict[str, str]] = Field(default_factory=list)
+
+
+    conversation_summary: str | None = None
 
 
     # human approval

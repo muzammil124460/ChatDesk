@@ -68,6 +68,10 @@ class User(Base):
     notion_workspace_name: Mapped[str | None] = mapped_column(
     String(255), nullable=True
     )
+
+    notion_refresh_token: Mapped[str | None] = mapped_column(
+    String(4096), nullable=True
+)
     
 
 
