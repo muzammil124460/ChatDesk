@@ -80,7 +80,7 @@ app.include_router(chat_route)
 
 
 
-@app.get("/health")
+@app.get("/health",methods=["GET", "HEAD"])
 def test():
 
     try:
