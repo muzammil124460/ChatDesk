@@ -52,15 +52,14 @@ app = FastAPI(lifespan=lifespan)
 
 
 # middleware
+is_prod = os.getenv("ENV") == "production"
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.getenv("MIDD_SECRETE"),
-     same_site="lax",
-    https_only=False,  
-
-
+    same_site="none" if is_prod else "lax",
+    https_only=is_prod,
 )
-
 
 app.add_middleware(
     CORSMiddleware,
