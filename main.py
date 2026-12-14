@@ -15,12 +15,12 @@ from routes.message import router as message_router
 from routes.disconnect import router as disconnect_router
 from db.connection import get_db_context
 from ai_main import builder
+from fastapi.middleware.cors import CORSMiddleware
 
 
 
 load_dotenv()
 
-app = FastAPI()
 
 
 # connection of db
@@ -62,6 +62,15 @@ app.add_middleware(
 )
 
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[os.getenv("FRONTEND_URL", "http://localhost:5173")],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
 app.include_router(auth)
 app.include_router(github_route)
 app.include_router(router)
@@ -72,7 +81,7 @@ app.include_router(chat_route)
 
 
 
-@app.get("/")
+@app.get("/health")
 def test():
 
     try:
