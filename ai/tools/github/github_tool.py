@@ -474,7 +474,7 @@ async def get_tools(github_object):
 
         res = interrupts(
             "create issue",
-            payload,
+            {"data":payload},
             "do you really want to create this issue"
         )
 
@@ -544,7 +544,7 @@ async def get_tools(github_object):
 
         res = interrupts(
                     "create issue",
-                    payload,
+                    {"data":payload},
                     "do you really want to update this issue"
                 )
 
