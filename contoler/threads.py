@@ -54,7 +54,6 @@ def get_threads_controller(user_id: int):
                 {
                     "id": thread.id,
                     "title": thread.title,
-                    "created_at": thread.created_at
                 }
                 for thread in threads
             ]
