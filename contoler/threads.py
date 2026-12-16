@@ -36,6 +36,7 @@ def create_thread_controller(user_id: int, title: str = "New Chat"):
 
 # Get all threads of a user
 def get_threads_controller(user_id: int):
+    print("user id => ",user_id)
 
     try:
         with get_db_context() as db:
