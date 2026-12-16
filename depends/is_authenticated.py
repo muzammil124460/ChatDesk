@@ -10,7 +10,7 @@ from db.connection import get_db
 
 async def is_authenticated(request: Request, db:Session=Depends(get_db)):
    
-    token = request.headers.get("authorization").split(" ")[-1]
+    token =  request.cookies.get("access_token")
     if not token:
         raise HTTPException(
             status_code=401,
