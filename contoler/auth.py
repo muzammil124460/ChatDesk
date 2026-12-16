@@ -7,6 +7,7 @@ import jwt
 from datetime import datetime, timedelta, timezone
 import os
 from pydantic_model.auth import token
+from fastapi.responses import RedirectResponse
 load_dotenv()
 
 
@@ -137,11 +138,23 @@ async def call_back_google(request, db):
             "name": user.name
         })
 
-        return {
-            "message": "Login successful",
-            "status": "register" if is_new_user else "login",
-            "token": app_token
-        }
+        response = RedirectResponse(
+    url=f"{os.getenv("FR_URL")}/auth/success",
+    status_code=302
+)
+
+        # JWT cookie set
+        response.set_cookie(
+            key="access_token",
+            value=app_token,
+            httponly=True,
+            secure=False,
+            samesite="lax",
+            max_age=1800,
+            path="/"
+)
+
+        
 
     except Exception as err:
         db.rollback()
