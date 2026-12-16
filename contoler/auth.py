@@ -61,7 +61,7 @@ def create_access_token(data:dict):
 
 
 async def login_fun(request):
-    redirect_to = request.url_for("google_callback")
+    redirect_to = os.getenv("REDIRECT_URI")
 
     return await oauth.google.authorize_redirect(
     request,
@@ -148,7 +148,7 @@ async def call_back_google(request, db):
             key="access_token",
             value=app_token,
             httponly=True,
-            secure=False,
+            secure=True,
             samesite="lax",
             max_age=1800,
             path="/"
