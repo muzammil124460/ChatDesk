@@ -48,6 +48,8 @@ def get_threads_controller(user_id: int):
                 .all()
             )
 
+            print("threads data=>",threads)
+
             return [
                 {
                     "id": thread.id,
@@ -58,6 +60,8 @@ def get_threads_controller(user_id: int):
             ]
 
     except Exception as e:
+        import traceback
+        traceback.print_exc()   # poora error Logs mein dikhega
         raise HTTPException(
             status_code=500,
             detail=str(e)
