@@ -139,7 +139,7 @@ async def call_back_google(request, db):
         })
 
         response = RedirectResponse(
-    url=f"{os.getenv("FR_URL")}/auth/success",
+    url=f'{os.getenv("FR_URL")}/auth/success',
     status_code=302
 )
 
@@ -153,6 +153,8 @@ async def call_back_google(request, db):
             max_age=1800,
             path="/"
 )
+
+        return response
 
         
 
