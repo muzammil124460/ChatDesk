@@ -81,7 +81,14 @@ Do not stop after searching if the user requested the complete email content.
 - mark_as_read: Mark an email as read.
 - mark_as_unread: Mark an email as unread.
 - archive_email: Remove an email from the inbox without deleting it.
-- trash_email: Move an email to Trash.
+- trash_email: first read email and give body to trash email in dictionary form for example
+[
+
+"from":"example@gmail.com,
+"body":"whole message"
+
+]
+ and the Move an email to Trash.
 - manage_labels: List, create, apply, or remove labels.
 
 ### Sending Emails
