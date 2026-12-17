@@ -219,6 +219,8 @@ Your primary goal is to act as a reliable, accurate, secure, and intelligent Gma
         print("gmail result",result)
 
         return result
+    except GraphInterrupt:
+    raise  
     except Exception as e:
         print("error from email agent",e)
         raise e
