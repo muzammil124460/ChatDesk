@@ -2,6 +2,7 @@ from ai.model.llm_model import model
 from ai.tools.gmail import create_gmail_tools
 from langchain.agents import create_agent
 from ai.model.llm_model import model
+from langgraph.errors import GraphInterrupt
 
 from fastapi import HTTPException
 
