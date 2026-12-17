@@ -58,5 +58,5 @@ def delete_thread(
 ):
     return delete_thread_controller(
         thread_id=thread_id,
-        user_id=current_user.id
+        user_id=current_user["id"]
     )
