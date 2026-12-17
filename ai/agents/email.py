@@ -221,7 +221,7 @@ Your primary goal is to act as a reliable, accurate, secure, and intelligent Gma
 
         return result
     except GraphInterrupt:
-    raise  
+        raise  
     except Exception as e:
         print("error from email agent",e)
         raise e
