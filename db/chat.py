@@ -19,4 +19,5 @@ class Chat(Base):
     )
 
     role: Mapped[str] = mapped_column(String(100))
+    
     message: Mapped[str] = mapped_column(Text)

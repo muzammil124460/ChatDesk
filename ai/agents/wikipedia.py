@@ -5,6 +5,7 @@ from ai.tools.wiki.wikipedia_tools import get_tools
 from fastapi import HTTPException
 
 async def wikipedia_agent(query):
+    print("wikipedia agent opend")
 
     try:
         tools = get_tools()
@@ -34,6 +35,8 @@ Rules:
                 {"role": "user", "content": query}
             ]
         })
+
+        print("wikipedia response",response["messages"][-1].content)
 
         return response["messages"][-1].content
 

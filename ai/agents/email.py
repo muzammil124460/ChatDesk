@@ -1,7 +1,6 @@
 from ai.model.llm_model import model
 from ai.tools.gmail import create_gmail_tools
 from langchain.agents import create_agent
-from ai.model.llm_model import model
 from langgraph.errors import GraphInterrupt
 
 from fastapi import HTTPException
@@ -221,6 +220,7 @@ Your primary goal is to act as a reliable, accurate, secure, and intelligent Gma
 
         return result
     except GraphInterrupt:
+        print("graph interpreter err exceuiton agent email ")
         raise  
     except Exception as e:
         print("error from email agent",e)

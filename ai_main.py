@@ -44,6 +44,13 @@ Create tasks ONLY for <latest_user_message>.
 never create tasks from them.
 Use history only to resolve words like "it", "that", "usko", "wahi".
 Each task instruction must be self-contained, with all needed names, emails, dates and content.
+
+# INSTRUCTUIONS
+- never create tasks from them. <conversation_history>
+- never return old response as a current response  <conversation_history>
+
+
+
 """
 
     context = format_conversation_context(state)
@@ -540,6 +547,8 @@ async def final_node(state, runtime: Runtime[Agent_context]):
        
         # 2. Calendar agent execute karo
         response = await final_agent(state)
+
+        print("final_node =>",response)
 
         
 

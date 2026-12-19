@@ -15,6 +15,7 @@ NOTION_CLIENT_SECRET = os.getenv("NOTION_CLIENT_SECRET")
 NOTION_REDIRECT_URI = os.getenv("NOTION_REDIRECT_URI")
 
 TOKEN_URL = "https://api.notion.com/v1/oauth/token"
+frontend_url = os.getenv("FR_URL")
 
 
 def notion_login_controller(state: str):
@@ -65,10 +66,10 @@ async def notion_callback_controller(code, db, user_data):
     user.notion_workspace_name = token_data.get("workspace_name")
     db.commit()
 
-    return {
-        "message": "Notion connected successfully",
-        "workspace": token_data.get("workspace_name"),
-    }
+    return RedirectResponse(
+                url=f"{frontend_url}/auth/success",
+                status_code=302
+            )
 
 
 async def get_notion_token(user, db):

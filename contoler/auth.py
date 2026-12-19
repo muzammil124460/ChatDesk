@@ -8,6 +8,9 @@ from datetime import datetime, timedelta, timezone
 import os
 from pydantic_model.auth import token
 from fastapi.responses import RedirectResponse
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request as GoogleRequest
+from google.auth.exceptions import RefreshError
 load_dotenv()
 
 
@@ -38,23 +41,11 @@ oauth.register(
 
 
 
-def create_access_token(data:dict):
+SESSION_DAYS = 30
 
-    token_data = data
-
-    expire = datetime.now(timezone.utc) + timedelta(minutes=30)
-
-    token_data.update({"exp": expire})
-
-    token = jwt.encode(
-        token_data,
-        key=os.getenv("SECRET_KEY"),
-        algorithm=os.getenv("ALGORITHM")
-    )
-
-    
-
-    return token
+def create_access_token(data: dict):
+    token_data = {**data, "exp": datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)}
+    return jwt.encode(token_data, key=os.getenv("SECRET_KEY"), algorithm=os.getenv("ALGORITHM"))
 
 
 
@@ -145,13 +136,9 @@ async def call_back_google(request, db):
 
         # JWT cookie set
         response.set_cookie(
-            key="access_token",
-            value=app_token,
-            httponly=True,
-            secure=True,
-            samesite="lax",
-            max_age=1800,
-            path="/"
+    key="access_token", value=app_token,
+    httponly=True, secure=True, samesite="lax",
+    max_age=60 * 60 * 24 * SESSION_DAYS, path="/",
 )
 
         return response
@@ -165,3 +152,74 @@ async def call_back_google(request, db):
             status_code=500,
             detail=f"User authentication failed 2 => {err}"
         ) from err
+
+
+
+
+
+def get_current_user(request: Request):
+
+    token = request.cookies.get("access_token")
+
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required"
+        )
+
+    return " available"
+
+
+# --------------------------------------------------
+# GOOGLE TOKEN REFRESH
+# --------------------------------------------------
+
+def get_google_creds(user, db):
+    """
+    Google API call se pehle is function ko call karo.
+    - Access token valid hai to wahi use hota hai.
+    - Expire ho gaya to refresh_token se naya token leke DB me save karta hai.
+    - Refresh token hi invalid ho to 401 deta hai (frontend / par redirect kare).
+    Return: google Credentials object (Gmail/Drive/Calendar build() me do).
+    """
+
+    if not user.refresh_token:
+        raise HTTPException(status_code=401, detail="google_not_connected")
+
+    # google-auth ko naive UTC datetime chahiye
+    expiry = None
+    if user.expires_at:
+        expiry = datetime.fromtimestamp(
+            float(user.expires_at), timezone.utc
+        ).replace(tzinfo=None)
+
+    creds = Credentials(
+        token=user.access_token,
+        refresh_token=user.refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=os.getenv("CLIENT_ID"),
+        client_secret=os.getenv("CLIENT_SECRET"),
+        expiry=expiry,
+    )
+
+    if not creds.valid:
+        try:
+            creds.refresh(GoogleRequest())
+
+        except RefreshError:
+            # refresh token revoke/expire ho gaya, dobara login chahiye
+            user.access_token = None
+            user.refresh_token = None
+            user.expires_at = None
+            db.commit()
+
+            raise HTTPException(status_code=401, detail="google_token_expired")
+
+        # naya token DB me save
+        user.access_token = creds.token
+        if creds.expiry:
+            user.expires_at = creds.expiry.replace(tzinfo=timezone.utc).timestamp()
+        db.commit()
+
+    return creds

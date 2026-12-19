@@ -46,11 +46,18 @@ async def general_agent(
     
 
 
+
     # Current task instruction
     prompt.append(
         HumanMessage(content=instruction)
     )
 
-    response = await model.ainvoke(prompt)
+    try:
 
-    return response.content
+        response = await model.ainvoke(prompt)
+
+        return response.content
+    
+    except :
+
+        raise "there is problem "

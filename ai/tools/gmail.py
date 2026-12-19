@@ -395,7 +395,7 @@ def create_gmail_tools(credentials):
     # 9. Move email to trash
 
     @tool
-    def trash_email(email_id: str,body:dict):
+    def trash_email(email_id: str):
         """
         Move an email to Gmail trash.
         """
@@ -404,7 +404,9 @@ def create_gmail_tools(credentials):
 
         res = interrupts(
             "trash_email",
-            {"data":body},
+            None,
+
+           
             "do you wanna trash this email really "
         )
 

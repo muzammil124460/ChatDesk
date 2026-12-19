@@ -16,7 +16,7 @@ def is_failed(state,err):
                     updated_task = task.model_copy(
                         update={
                             "status": "failed",
-                            "error": str(err)
+                            "error": "there is some problem in  agent"
                         }
                     )
     

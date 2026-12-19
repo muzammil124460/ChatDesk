@@ -473,26 +473,28 @@ async def get_tools(github_object):
         }
 
         res = interrupts(
-            "create issue",
+            "create_issue",
             {"data":payload},
             "do you really want to create this issue"
         )
 
         if res["status"] == "approved":
 
+         print("yes approved")
+
          if labels:
             payload["labels"] = labels
 
-            data = await get_github_api(
+         data = await get_github_api(
                 "POST",
                 f"/repos/{owner}/{repo}/issues",
                 json=payload
             )
 
-            if is_error(data):
+         if is_error(data):
                 return format_result(data)
 
-            return format_result(slim_created(data))
+         return format_result(slim_created(data))
         elif res["status"]=="rejected":
             return{
                 "status":"user_rejection",
@@ -543,7 +545,7 @@ async def get_tools(github_object):
 
 
         res = interrupts(
-                    "create issue",
+                    "update_issue",
                     {"data":payload},
                     "do you really want to update this issue"
                 )

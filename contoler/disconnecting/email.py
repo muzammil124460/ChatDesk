@@ -1,5 +1,4 @@
-
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from db.connection import get_db
@@ -8,9 +7,24 @@ from depends.is_authenticated import is_authenticated
 
 router = APIRouter(prefix="/google", tags=["Google"])
 
+# In names ko apne login wali cookies ke naam se badal do
+AUTH_COOKIES = ["access_token", "refresh_token"]
+
+
+def clear_auth_cookies(response: Response):
+    for name in AUTH_COOKIES:
+        response.delete_cookie(
+            key=name,
+            path="/",
+            httponly=True,
+            secure=True,
+            samesite="lax",
+        )
+
 
 @router.delete("/disconnect")
 def disconnect_google(
+    response: Response,
     db: Session = Depends(get_db),
     current_user=Depends(is_authenticated)
 ):
@@ -21,21 +35,17 @@ def disconnect_google(
     if not user:
         raise HTTPException(404, "User not found")
 
-    if not user.access_token and not user.refresh_token:
-        return {
-            "success": True,
-            "message": "Google is already disconnected"
-        }
+    if user.access_token :
+        user.access_token = None
+        user.token_type = None
+        user.scope = None
+        db.commit()
 
-    user.access_token = None
-    user.refresh_token = None
-    user.expires_at = None
-    user.token_type = None
-    user.scope = None
+        message = "Google account disconnected successfully"
+    else:
+        message = "Google is already disconnected"
 
-    db.commit()
+    # Dono case me cookie delete hogi
+    clear_auth_cookies(response)
 
-    return {
-        "success": True,
-        "message": "Google account disconnected successfully"
-    }
+    return {"success": True, "message": message}

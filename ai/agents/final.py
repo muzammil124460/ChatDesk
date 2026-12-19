@@ -1,14 +1,15 @@
 
 import json
 from ai.model.llm_model import model
-from langgraph.config import get_stream_writer
+from langchain.agents import create_agent
 
 
 async def final_agent(state):
 
     data = json.dumps(state.tasks, indent=2, default=str)
 
-    print("final agent answer:", data)
+    print("before final agent answer:", data)
+    print("final agent activated")
 
     prompt = f"""
 You are the final response agent of ChatDesk,
@@ -26,46 +27,38 @@ TASKS WITH THEIR EXECUTION DATA:
 INSTRUCTIONS:
 1. Understand the user's original request.
 2. Summarize what each agent actually completed.
-3. If the user requested a list, show the items in a numbered or
-   bulleted list.
-4. If multiple agents worked, combine their results in a logical order.
+3. If the user requested a list, show numbered or bulleted items.
+4. If multiple agents worked, combine their results logically.
 5. Clearly mention failed or incomplete tasks.
-6. Never claim an operation succeeded unless its result confirms it.
-7. Do not invent information that is missing from the results.
+6. Never claim an operation succeeded unless confirmed.
+7. Do not invent missing information.
 8. Use simple, friendly language.
-9. Avoid repeating the same information.
-10. Give the user one complete final answer.
-11 .dont share not important detail 
+9. Avoid repeating information.
+10. Give one complete final answer.
+11. Do not share unimportant details.
+12. Dont return the old question answer 
 
 Return only the final answer for the user.
 """
 
-    # LangGraph custom stream writer
-    writer = get_stream_writer()
+    agent = create_agent(
+        system_prompt=prompt,
+        model=model
+    )
 
-    final_response = ""
+    res = await agent.ainvoke({
+    "messages": [
+        {
+            "role": "user",
+            "content": "Prepare the final response."
+        }
+    ]
+})
 
-    # Generate and receive tokens one by one
-    async for chunk in model.astream(prompt):
+    final_answer = res["messages"][-1].content
 
-        content = chunk.content
+    print("FINAL ANSWER TYPE:", type(final_answer))
+    print("FINAL ANSWER:", final_answer)
 
-        if isinstance(content, str):
-            token = content
-        elif isinstance(content, list):
-            token = "".join(
-                block.get("text", "")
-                for block in content
-                if isinstance(block, dict)
-            )
-        else:
-            token = ""
 
-        if token:
-            final_response += token
-
-            # Send token to LangGraph stream
-            writer(token)
-
-    # Return complete response to final_node
-    return final_response
+    return final_answer

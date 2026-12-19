@@ -1,35 +1,51 @@
-from starlette.responses import RedirectResponse
 from dotenv import load_dotenv
 import httpx
 import os
-from db.user import User
-from fastapi import HTTPException
-load_dotenv()
 
+from urllib.parse import urlencode
+from fastapi import HTTPException
+from fastapi.responses import RedirectResponse
+from db.user import User
+
+load_dotenv()
 
 github_client_id = os.getenv("GITHUB_CLIENT_ID")
 github_client_secret = os.getenv("GITHUB_CLIENT_SECRET")
+github_redirect_uri = os.getenv("GITHUB_REDIRECT_URI")
+frontend_url = os.getenv("FR_URL")
 
 
+# 1. Start GitHub OAuth
 def github_log_controller(request):
 
-    return RedirectResponse(
-        "https://github.com/login/oauth/authorize"
-        f"?client_id={github_client_id}&scope=repo%20read:user",
-        status_code=302,
+    params = {
+        "client_id": github_client_id,
+        "scope": "repo read:user user:email",
+        "redirect_uri": github_redirect_uri,
+    }
+
+    github_url = (
+        "https://github.com/login/oauth/authorize?"
+        + urlencode(params)
     )
 
-
-async def github_call_back_controller(code, db,user_data):
-
+    return RedirectResponse(github_url, status_code=302)
 
 
-    print("github call back code" + code)
+# 2. GitHub callback
+async def github_call_back_controller(code, db, user_data):
+
+    if not code:
+        raise HTTPException(
+            status_code=400,
+            detail="GitHub authorization code missing"
+        )
 
     params = {
         "client_id": github_client_id,
         "client_secret": github_client_secret,
-        "code": code
+        "code": code,
+        "redirect_uri": github_redirect_uri,
     }
 
     headers = {
@@ -37,7 +53,6 @@ async def github_call_back_controller(code, db,user_data):
     }
 
     try:
-
         async with httpx.AsyncClient() as client:
 
             response = await client.post(
@@ -47,29 +62,28 @@ async def github_call_back_controller(code, db,user_data):
             )
 
             response.raise_for_status()
-
             response_json = response.json()
-            print("expires_in:", response_json.get("expires_in"))
 
         access_token = response_json.get("access_token")
 
         if not access_token:
             raise HTTPException(
                 status_code=400,
-                detail=response_json.get("error_description", "GitHub token generation failed")
+                detail=response_json.get(
+                    "error_description",
+                    "GitHub token generation failed"
+                )
             )
 
     except httpx.HTTPError as e:
-
         raise HTTPException(
             status_code=500,
             detail="GitHub token request failed"
-        )
+        ) from e
 
     try:
-
         user = db.query(User).filter(
-            User.id ==  int(user_data["id"])
+            User.id == int(user_data["id"])
         ).first()
 
         if not user:
@@ -82,10 +96,18 @@ async def github_call_back_controller(code, db,user_data):
 
         db.commit()
 
-        return {
-            "message": "GitHub connected successfully"
-        }
+        return RedirectResponse(
+            url=f"{frontend_url}/auth/success",
+            status_code=302
+        )
 
-    except Exception:
+    except HTTPException:
         db.rollback()
         raise
+
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to save GitHub connection"
+        ) from e

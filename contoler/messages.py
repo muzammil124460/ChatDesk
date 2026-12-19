@@ -17,6 +17,7 @@ def get_thread_messages(thread_id, user_data):
                 Thread.user_id == user_data["id"]
             ).first()
 
+
             if not thread:
                 raise HTTPException(
                     status_code=404,
@@ -30,8 +31,12 @@ def get_thread_messages(thread_id, user_data):
                 Chat.id.asc()
             ).all()
 
+            print("messages=>",messages)
+            
+
+
             # 3. Return messages
-            return [
+            return{ "messages":[
                 {
                     "id": chat.id,
                     "thread_id": chat.thread_id,
@@ -39,7 +44,7 @@ def get_thread_messages(thread_id, user_data):
                     "message": chat.message
                 }
                 for chat in messages
-            ]
+            ]}
 
     except HTTPException:
         raise

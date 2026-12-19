@@ -106,6 +106,7 @@ def get_thread_controller(thread_id: int, user_id: int):
 
 # Delete a thread
 def delete_thread_controller(thread_id: int, user_id: int):
+    print("delete_thread_controller",thread_id,"user id",user_id)
 
     try:
         with get_db_context() as db:
@@ -119,6 +120,8 @@ def delete_thread_controller(thread_id: int, user_id: int):
                 .first()
             )
 
+            print("thread_ID",thread.id,thread.user_id)
+
             if not thread:
                 raise HTTPException(
                     status_code=404,
@@ -127,6 +130,10 @@ def delete_thread_controller(thread_id: int, user_id: int):
 
             db.delete(thread)
             db.commit()
+
+            print("deleted")
+
+
 
             return {
                 "success": True,
@@ -137,6 +144,7 @@ def delete_thread_controller(thread_id: int, user_id: int):
         raise
 
     except Exception as e:
+        print(e)
         raise HTTPException(
             status_code=500,
             detail=str(e)

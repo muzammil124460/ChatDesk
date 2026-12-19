@@ -16,7 +16,7 @@ from routes.disconnect import router as disconnect_router
 from db.connection import get_db_context
 from ai_main import builder
 from fastapi.middleware.cors import CORSMiddleware
-
+from routes.integration import router as int_router
 
 
 load_dotenv()
@@ -77,7 +77,7 @@ app.include_router(message_router)
 app.include_router(notion_route)
 app.include_router(disconnect_router)
 app.include_router(chat_route)
-
+app.include_router(int_router)
 
 
 @app.api_route("/health",methods=["GET", "HEAD"])
