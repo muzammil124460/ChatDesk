@@ -137,7 +137,7 @@ async def call_back_google(request, db):
         # JWT cookie set
         response.set_cookie(
     key="access_token", value=app_token,
-    httponly=True, secure=True, samesite="lax",
+    httponly=True, secure=True, samesite="none",
     max_age=60 * 60 * 24 * SESSION_DAYS, path="/",
 )
 
