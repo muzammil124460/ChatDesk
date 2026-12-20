@@ -63,7 +63,12 @@ app.add_middleware(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[os.getenv("FRONTEND_URL", "http://localhost:5173")],
+    allow_origins=[
+        "https://whitefox8446.website",
+        "https://www.whitefox8446.website",
+        "https://chatdesk-client.onrender.com",   # purana frontend URL, chahiye to rakho
+        "http://localhost:5173",  
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
