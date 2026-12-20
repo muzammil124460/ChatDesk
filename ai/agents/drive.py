@@ -8,7 +8,7 @@ async def drive_agent(credentials, query: str):
 
     # Create tools using the current user's credentials
 
-    try:
+   
         tools = get_drive_tools(credentials)
 
         # Create Drive ReAct agent
@@ -58,6 +58,5 @@ async def drive_agent(credentials, query: str):
         # Extract final response
         return response["messages"][-1].content
 
-    except Exception as e :
-        raise e
+   
 

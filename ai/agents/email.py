@@ -222,9 +222,7 @@ Your primary goal is to act as a reliable, accurate, secure, and intelligent Gma
     except GraphInterrupt:
         print("graph interpreter err exceuiton agent email ")
         raise  
-    except Exception as e:
-        print("error from email agent",e)
-        raise e
+   
 
 
 # SECONDE PROMPT

@@ -6,6 +6,7 @@ from ai.tools.github.github_tool import get_tools
 from fastapi import HTTPException
 from ai.tools.github.terbo import TokenProbe
 from ai.tools.github.connection import GitHubConnection
+from langgraph.errors import GraphInterrupt
 
 async def github_agent(query,token):
 
@@ -66,12 +67,10 @@ Return accurate, clear and concise responses based on the tool results.
 
         return result
 
-    except Exception as e :
+    except GraphInterrupt:
+        raise
 
-        print("github agent:",str(e))
-
-        raise e
-
+  
 
 
 

@@ -7,9 +7,9 @@ from ai.tools.notion.notion_tool import create_notion_tools
 
 async def notion_agent(token,query):
 
-    tools = await create_notion_tools(access_token=token)
+        tools = await create_notion_tools(access_token=token)
 
-    try:
+
 
 
         notion_agent = create_agent(
@@ -51,11 +51,7 @@ Reply briefly in the instruction's language, with page titles and URLs when avai
 
         return response
 
-    except Exception as e :
-        print("Notion agent error",e)
-
-        raise e
-
+    
 
 
 

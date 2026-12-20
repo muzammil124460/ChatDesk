@@ -35,28 +35,28 @@ from contoler.notion_auth import get_notion_token
 
 def input_node(state):
 
-    print("Input node activated")
+        print("Input node activated")
 
 
-    PLANNER_RULES = """
-Create tasks ONLY for <latest_user_message>.
-<conversation_history> is read-only reference. Those requests are already handled,
-never create tasks from them.
-Use history only to resolve words like "it", "that", "usko", "wahi".
-Each task instruction must be self-contained, with all needed names, emails, dates and content.
+        PLANNER_RULES = """
+    Create tasks ONLY for <latest_user_message>.
+    <conversation_history> is read-only reference. Those requests are already handled,
+    never create tasks from them.
+    Use history only to resolve words like "it", "that", "usko", "wahi".
+    Each task instruction must be self-contained, with all needed names, emails, dates and content.
 
-# INSTRUCTUIONS
-- never create tasks from them. <conversation_history>
-- never return old response as a current response  <conversation_history>
-
-
-
-"""
-
-    context = format_conversation_context(state)
+    # INSTRUCTUIONS
+    - never create tasks from them. <conversation_history>
+    - never return old response as a current response  <conversation_history>
 
 
-    try:
+
+    """
+
+        context = format_conversation_context(state)
+
+
+   
         
         
         ai_response = input_agent.invoke([
@@ -77,11 +77,7 @@ Each task instruction must be self-contained, with all needed names, emails, dat
             "tasks": ai_response.tasks
         }
 
-    except Exception as e:
-
-        print("Input agent error:", repr(e))
-
-        raise
+   
 
 
 def supervisor_node(state):
@@ -179,26 +175,16 @@ async def email_node(state, runtime: Runtime[Agent_context]):
     except GraphInterrupt:
         raise
 
-    except Exception as e:
-
-        print("Email error:", repr(e))
-        updated_task = is_failed(state,e)
-
-        return {
-                        "tasks":updated_task ,
-                        "current_task": {}  ,
-                        "failed_task": [task_id]     
-        }
-
+   
 
 async def notion_node(state,runtime:Runtime[Agent_context]):
      
-      print("notion node activated")
-      task_id = None
-  
+              print("notion node activated")
+              task_id = None
+            
 
 
-      try:
+     
               user_id = state.user_id
 
               with get_db_context() as db:
@@ -252,16 +238,6 @@ async def notion_node(state,runtime:Runtime[Agent_context]):
                           "current_task": {}
                       }
 
-      except Exception as e:
-
-        print("Notion error:", repr(e))
-
-        updated_tasks = is_failed(state,e)
-        return {
-            "tasks": updated_tasks,
-            "failed_task": [task_id],
-            "current_task": {}
-        }
       
           
 
@@ -329,27 +305,15 @@ async def github_node(state, runtime: Runtime[Agent_context]):
     except GraphInterrupt:
         raise
 
-    except Exception as e:
-
-        print("github node error:", repr(e))
-
-        updated_tasks = is_failed(state, e)
-
-        return {
-            "tasks": updated_tasks,
-            "failed_task": [task_id] if task_id else [],
-            "current_task": {}
-        }
-
 
 
 async def wikipedia_node(state):
 
-    print("Wikipedia node activated")
-    task_id = None
+        print("Wikipedia node activated")
+        task_id = None
 
 
-    try:
+    
         task_id, instruction = next(iter(state.current_task.items()))
         past_result = old_result(state,task_id)
         response = await wikipedia_agent(
@@ -372,17 +336,7 @@ async def wikipedia_node(state):
             "current_task": {}
         }
 
-    except Exception as e:
-
-        print("Wikipedia node error:", repr(e))
-
-        updated_tasks = is_failed(state,e)
-
-        return {
-                    "tasks": updated_tasks,
-                    "failed_task": [task_id],
-                    "current_task": {}
-                }
+    
         
 
 from langgraph.runtime import Runtime
@@ -392,10 +346,9 @@ from fastapi import HTTPException
 
 async def drive_node(state, runtime: Runtime[Agent_context]):
 
-    print("Drive node activated")
-    task_id = None
+        print("Drive node activated")
+        task_id = None
 
-    try:
         task_id, instruction = next(iter(state.current_task.items()))
         past_result = old_result(state,task_id)
         response = await drive_agent(
@@ -422,16 +375,7 @@ async def drive_node(state, runtime: Runtime[Agent_context]):
 
        
 
-    except Exception as e:
-        print("Drive node error:", str(e))
-
-        updated_tasks = is_failed(state,e)
-
-        return {
-                    "tasks": updated_tasks,
-                    "failed_task": [task_id],
-                    "current_task": {}
-                }
+   
 
 
 from ai.agents.calendar import calendar_agent
@@ -441,11 +385,11 @@ from pydantic_model.agent_contexts import Agent_context
 
 async def calendar_node(state, runtime: Runtime[Agent_context]):
 
-    print("Calendar node activated")
-    task_id = None
+        print("Calendar node activated")
+        task_id = None
 
 
-    try:
+ 
         task_id, instruction = next(iter(state.current_task.items()))
         past_result = old_result(state,task_id)
        
@@ -472,31 +416,20 @@ async def calendar_node(state, runtime: Runtime[Agent_context]):
     
 
     
-    except Exception as e:
-        print("Calendar node error:", repr(e))
-
-        updated_tasks = is_failed(state,e)
-
-        return{
-                     "tasks":updated_tasks,
-                     "current_task":{},
-                     "failed_task":[task_id]
-        
-                }
-
+  
 
 from ai.agents.general_agent import general_agent
 
 async def general_node(state):
 
-    task_id, instruction = next(iter(state.current_task.items()))
-    past_result = old_result(state,task_id)
+        task_id, instruction = next(iter(state.current_task.items()))
+        past_result = old_result(state,task_id)
 
 
 
     
 
-    try:
+ 
         response = await general_agent(
             instruction=f"""
             Task instruction: {instruction}
@@ -506,10 +439,7 @@ async def general_node(state):
             """,
         )
         if not response:
-             raise HTTPException(
-                 status_code=401,
-                 detail="response nod found"
-             )
+            raise Exception("empty response from general agent")
 
         updated_tasks = is_completed(state,res=response)
 
@@ -518,17 +448,7 @@ async def general_node(state):
                              "completed_task": [task_id],
                              "current_task": {}
                          }
-    except Exception as e:
-            print("general node error:", repr(e))
     
-            updated_tasks = is_failed(state,e)
-    
-            return{
-                         "tasks":updated_tasks,
-                         "current_task":{},
-                         "failed_task":[task_id]
-            
-                    }
          
 
 
@@ -539,10 +459,10 @@ from ai.agents.final import final_agent
 
 async def final_node(state, runtime: Runtime[Agent_context]):
 
-    print("final node activated")
-    task_id = None
+        print("final node activated")
+        task_id = None
 
-    try:
+   
 
        
         # 2. Calendar agent execute karo
@@ -558,13 +478,7 @@ async def final_node(state, runtime: Runtime[Agent_context]):
     
 
     
-    except Exception as e:
-        print("final node error:", repr(e))
-
-        return{
-            "error_result": str(e)
-        }
-
+    
 
 
 

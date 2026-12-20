@@ -144,8 +144,9 @@ async def chat_controller(request, query, credentials, user_data):
   
         elif final_state.get("error_result"):
                 print("error cought in final state")
-                response = {
-                    "type": "error",
+
+                return {
+                    "type": "response",
                     "message": final_state["error_result"]
                 }
 
@@ -180,12 +181,10 @@ async def chat_controller(request, query, credentials, user_data):
         return response
        
 
-    except HTTPException:
-        raise
 
     except Exception as e:
         print("Chat error:", repr(e))
-        return {"type": "error", "message": str(e)}
+        return {"type": "response", "message": str(e)}
 
 
 

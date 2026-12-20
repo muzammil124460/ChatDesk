@@ -5,9 +5,9 @@ from ai.tools.wiki.wikipedia_tools import get_tools
 from fastapi import HTTPException
 
 async def wikipedia_agent(query):
-    print("wikipedia agent opend")
+        print("wikipedia agent opend")
 
-    try:
+   
         tools = get_tools()
 
         wikipedia = create_agent(
@@ -40,7 +40,4 @@ Rules:
 
         return response["messages"][-1].content
 
-    except Exception as e:
-        print("Wikipedia agent error:", repr(e))
-
-        raise e
+   
